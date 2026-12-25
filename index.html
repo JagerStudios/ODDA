@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>ODDA: odanı 3D tasarla</title>
+    <meta name="description" content="Odanı sıfırdan kur, mobilyaları santim santim yerleştir, penceresinden şehrinin havasını izle." />
+    <meta name="theme-color" content="#12372a" />
+    <meta property="og:title" content="ODDA: odanı 3D tasarla" />
+    <meta property="og:description" content="Odanı sıfırdan kur, mobilyaları santim santim yerleştir." />
+    <meta property="og:image" content="https://kaanklcrsln.github.io/ODDA/paylasim.jpg" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="panel" hidden></aside>
+      <main id="sahne">
+        <canvas id="tuval" aria-label="Odanın 3D görünümü"></canvas>
+        <div id="olculer" aria-hidden="true"></div>
+        <div id="ust"></div>
+        <section id="secili" aria-label="Seçili eşya" hidden></section>
+        <div id="bildirim" role="status"></div>
+      </main>
+    </div>
+    <div id="giris" hidden></div>
+    <noscript>ODDA için tarayıcında JavaScript açık olmalı.</noscript>
+  </body>
+</html>
