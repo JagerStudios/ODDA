@@ -1,6 +1,6 @@
 {
   "name": "odda",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Tarayıcıda çalışan 3D oda planlayıcısı",
@@ -16,5 +16,18 @@
   },
   "devDependencies": {
     "vite": "^8.4.6"
+  },
+  "license": "MIT",
+  "author": "JagerStudios",
+  "homepage": "https://jagerstudios.github.io/ODDA/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JagerStudios/ODDA.git"
+  },
+  "bugs": {
+    "url": "https://github.com/JagerStudios/ODDA/issues"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }

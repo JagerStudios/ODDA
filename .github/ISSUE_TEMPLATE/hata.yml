@@ -1,0 +1,23 @@
+name: Hata bildir
+description: Beklediğin gibi çalışmayan bir şey
+labels: [bug]
+body:
+  - type: textarea
+    id: olan
+    attributes:
+      label: Ne oldu?
+      description: Ne yaptığını, ne beklediğini ve ne gördüğünü yaz. Ekran görüntüsü ekleyebilirsin.
+    validations:
+      required: true
+  - type: input
+    id: tarayici
+    attributes:
+      label: Tarayıcı ve cihaz
+      placeholder: Safari 26, iPhone
+    validations:
+      required: true
+  - type: textarea
+    id: dosya
+    attributes:
+      label: Oda dosyası
+      description: Hata belirli bir odada oluyorsa menüden "Oda dosyasını indir" ile aldığın dosyayı ekle. Dosyada seçtiğin şehir de yazar.

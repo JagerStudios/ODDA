@@ -4,6 +4,13 @@
 
 <p align="center"><b>Odanı tarayıcıda sıfırdan kur, mobilyaları santim santim yerleştir.</b></p>
 
+<p align="center">
+  <a href="https://jagerstudios.github.io/ODDA/">Siteyi aç</a> ·
+  <a href="https://github.com/JagerStudios/ODDA/releases">Sürümler</a> ·
+  <a href="CHANGELOG.md">Değişiklikler</a> ·
+  <a href="CONTRIBUTING.md">Katkı</a>
+</p>
+
 ![ODDA ile kurulmuş bir oda](docs/ekran.jpg)
 
 ## Nasıl çalışır
@@ -33,9 +40,19 @@ Odalar kullandığın tarayıcıda saklanır. Sayfayı yenilemek odayı silmez, 
 
 PIN aynı tarayıcıyı kullananların odalarını ayırır, güçlü bir koruma değildir. Başka yerde kullandığın bir şifreyi yazma.
 
+## Kendi bilgisayarında çalıştır
+
+```bash
+docker run --rm -p 8080:8080 ghcr.io/jagerstudios/odda
+```
+
+Sonra `http://localhost:8080` adresini aç. Başka bir cihazdan ya da alan adından açacaksan HTTPS gerekir, tarayıcılar girişte kullanılan şifrelemeyi düz HTTP'de kapatır.
+
+Docker kullanmadan yayınlamak için [son sürümdeki](https://github.com/JagerStudios/ODDA/releases/latest) zip dosyasını herhangi bir statik sunucuya aç.
+
 ## Geliştirme
 
-Node.js 22 gerekir.
+Node.js 22.12 ya da üstü gerekir.
 
 ```bash
 npm install
@@ -61,8 +78,12 @@ npm run build   # dist/ klasörüne derler
 
 `main` dalına giren her değişiklik GitHub Actions ile GitHub Pages'e yayınlanır. İlk seferde depo ayarlarında **Settings > Pages > Source** seçeneği **GitHub Actions** olmalı.
 
-Tablolar telif süresi dolmuş eserlerin piksel hâlleridir. Beşinin görseli The Metropolitan Museum of Art [Open Access](https://www.metmuseum.org/about-the-met/policies-and-documents/open-access) (CC0) arşivinden.
+## Lisans
 
-Hava ve şehir verisi: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). 3D: [three.js](https://threejs.org/).
+ODDA [MIT lisansı](LICENSE) ile yayınlanır, © 2026 JagerStudios.
+
+Hava ve şehir verisi: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). 3D: [three.js](https://threejs.org/) (MIT). Yazı tipi: [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) (SIL OFL 1.1).
+
+Tablolar telif süresi dolmuş eserlerin piksel hâlleridir. Beşinin görseli The Metropolitan Museum of Art [Open Access](https://www.metmuseum.org/about-the-met/policies-and-documents/open-access) (CC0) arşivinden.
 
 <p align="center"><img src="docs/odda-kare.svg" alt="ODDA kare logo" width="72" /></p>
