@@ -56,7 +56,7 @@ export function placeOnWall(item, room, wall, u, y = item.y) {
   const along = clamp(u, item.w / 2, f.length - item.w / 2);
   item.x = round(f.ox + f.ux * along + (f.ix * item.d) / 2);
   item.z = round(f.oz + f.uz * along + (f.iz * item.d) / 2);
-  item.y = round(clamp(y, 0, room.height - item.h));
+  item.y = CATALOG[item.type]?.ground ? 0 : round(clamp(y, 0, room.height - item.h));
   item.rot = f.rot;
   return item;
 }
@@ -95,11 +95,25 @@ export function footprintsOverlap(a, b) {
   });
 }
 
+/** Eşyanın bu mobilyada oturacağı yükseklik. Oturamıyorsa null. */
+function seatOn(it, s) {
+  const def = CATALOG[it.type];
+  const on = CATALOG[s.type];
+  if (def.onTop && on.surface) return round(s.y + s.h);
+  if (def.climbs && on.rest) return round(s.y + on.rest(s.h));
+  return null;
+}
+const sitsOn = (it, s) => {
+  const y = seatOn(it, s);
+  return y !== null && Math.abs(it.y - y) < EPS && containsPoint(s, it.x, it.z);
+};
+
 export function collide(a, b) {
   const A = CATALOG[a.type];
   const B = CATALOG[b.type];
   if (A.flat || B.flat || A.passes || B.passes) return false;
   if ((A.tucks && B.open) || (B.tucks && A.open)) return false;
+  if (sitsOn(a, b) || sitsOn(b, a)) return false;
   if (a.y + a.h <= b.y + EPS || b.y + b.h <= a.y + EPS) return false;
   return footprintsOverlap(a, b);
 }
@@ -118,19 +132,15 @@ export function settle(items, room) {
     const def = CATALOG[it.type];
     if (def.wall) continue;
     it.y = def.ceiling ? round(room.height - it.h) : 0;
-    if (!def.onTop) continue;
-    for (const s of items)
-      if (s !== it && CATALOG[s.type].surface && containsPoint(s, it.x, it.z)) it.y = Math.max(it.y, round(s.y + s.h));
+    if (!def.onTop && !def.climbs) continue;
+    for (const s of items) if (s !== it && containsPoint(s, it.x, it.z)) it.y = Math.max(it.y, seatOn(it, s) ?? 0);
   }
   return items;
 }
 
 /** Bir mobilyanın üstünde duran eşyalar, onunla birlikte taşınır. */
 export function ridersOf(item, items) {
-  if (!CATALOG[item.type].surface) return [];
-  return items.filter(
-    (it) => it !== item && CATALOG[it.type].onTop && Math.abs(it.y - (item.y + item.h)) < EPS && containsPoint(item, it.x, it.z),
-  );
+  return items.filter((it) => it !== item && sitsOn(it, item));
 }
 
 /** Mobilyayı değiştirir, üstündekileri aynı hareketle taşır. */
@@ -147,10 +157,13 @@ export function moveWithRiders(item, items, change) {
 }
 
 /** Kapının önünde boş kalması gereken alan. */
-function doorZones(room) {
+function doorZones(room, items) {
+  const zone = (wall, u, w) => placeOnWall({ w, d: Math.min(w, 0.9), h: 0, y: 0 }, room, wall, u);
+  const hung = items.filter((i) => CATALOG[i.type].door === 'swing').map((i) => zone(wallOf(i), wallU(i, room), i.w));
   return room.openings
     .filter((o) => o.type === 'door')
-    .map((o) => placeOnWall({ w: o.width, d: Math.min(o.width, 0.9), h: 0, y: 0 }, room, o.wall, o.offset + o.width / 2));
+    .map((o) => zone(o.wall, o.offset + o.width / 2, o.width))
+    .concat(hung);
 }
 
 /** Yeni mobilya için çakışmayan uygun yer: duvar dibi, masanın önü ya da odanın ortası. */
@@ -167,7 +180,7 @@ export function findSpot(item, items, room) {
   }
 
   if (def.wall) {
-    for (const wall of WALLS) {
+    for (const wall of ['n', 'w', 'e', 's']) {
       const f = wallFrame(wall, room);
       if (item.w > f.length) continue;
       for (let u = item.w / 2; u <= f.length - item.w / 2 + EPS; u += 0.1) {
@@ -178,18 +191,19 @@ export function findSpot(item, items, room) {
     return placeOnWall({ ...item }, room, 'n', room.width / 2);
   }
 
-  if (def.onTop) {
+  if (def.onTop && !def.climbs) {
     for (const s of others.filter((o) => CATALOG[o.type].surface))
-      for (const k of [0, -0.3, 0.3]) {
+      for (const k of def.front ? [0, 0.22, -0.22, 0.36, -0.36] : [0, -0.3, 0.3]) {
         const c = Math.cos(rad(s.rot));
         const n = Math.sin(rad(s.rot));
-        const spot = { ...item, x: round(s.x + k * s.w * c), z: round(s.z - k * s.w * n), y: round(s.y + s.h), rot: s.rot };
+        const f = def.front ? Math.max(0, s.d / 2 - item.d / 2 - 0.07) : 0;
+        const spot = { ...item, x: round(s.x + k * s.w * c + f * n), z: round(s.z - k * s.w * n + f * c), y: round(s.y + s.h), rot: s.rot };
         if (item.w <= s.w && item.d <= s.d + 0.05 && free(spot)) return spot;
       }
   }
 
   const base = def.ceiling ? round(room.height - item.h) : 0;
-  const doors = def.flat || def.ceiling ? [] : doorZones(room);
+  const doors = def.flat || def.ceiling ? [] : doorZones(room, others);
   const clear = (c) => free(c) && !doors.some((z) => footprintsOverlap(c, z));
 
   if (def.tucks && def.cat === 'oturma')
@@ -222,6 +236,65 @@ export function findSpot(item, items, room) {
       if (clear(spot)) best = { dist, spot };
     }
   return best?.spot ?? clampToRoom({ ...item, x: 0, z: 0, y: base }, room);
+}
+
+/** Tutamaçların yönü: hangi ölçüyü değiştirir, hangi yöne büyür. */
+export const SIDES = {
+  right: ['w', 1], left: ['w', -1], front: ['d', 1], back: ['d', -1], top: ['h', 1], bottom: ['h', -1],
+};
+
+/** Yerdeki eşyanın yerel ekseninin dünyadaki yönü. */
+export const axisOf = (item, key) => {
+  const [c, s] = [Math.cos(rad(item.rot)), Math.sin(rad(item.rot))];
+  return key === 'w' ? { x: c, z: -s } : { x: s, z: c };
+};
+
+/** Eşyayı bir kenarından uzatır ya da kısaltır. Karşı kenar yerinde kalır, sonuç odadan taşmaz. */
+export function resizeSide(item, side, size, room) {
+  const def = CATALOG[item.type];
+  const [key, sign] = SIDES[side];
+  const old = { ...item };
+  const least = Math.min(old[key], Math.max(LIMITS.size[0], Math.min(0.1, def[key] * 0.5)));
+  const top = key === 'h' ? 4.5 : LIMITS.size[1];
+  const to = (max) => round(clamp(size, least, Math.max(least, Math.min(top, max))));
+
+  if (key === 'h') {
+    if (def.ceiling) {
+      item.h = to(room.height);
+      item.y = round(room.height - item.h);
+    } else if (sign > 0) item.h = to(room.height - old.y);
+    else {
+      item.h = to(old.y + old.h);
+      item.y = round(old.y + old.h - item.h);
+    }
+    return item;
+  }
+  if (def.wall) {
+    const wall = wallOf(old);
+    const u = wallU(old, room);
+    item.w = to(sign > 0 ? wallFrame(wall, room).length - u + old.w / 2 : u + old.w / 2);
+    return placeOnWall(item, room, wall, u + (sign * (item.w - old.w)) / 2);
+  }
+  const dir = axisOf(old, key);
+  const place = (v) => {
+    item[key] = v;
+    item.x = round(old.x + (dir.x * sign * (v - old[key])) / 2);
+    item.z = round(old.z + (dir.z * sign * (v - old[key])) / 2);
+    const { ex, ez } = extents(item);
+    return Math.abs(item.x) + ex <= room.width / 2 + 0.0015 && Math.abs(item.z) + ez <= room.depth / 2 + 0.0015;
+  };
+  const want = to(Infinity);
+  if (!place(want)) {
+    // Duvara değdiği yere kadar uzar.
+    let [ok, bad] = [Math.min(old[key], want), want];
+    for (let i = 0; i < 16; i++) {
+      const mid = (ok + bad) / 2;
+      if (place(mid)) ok = mid;
+      else bad = mid;
+    }
+    place(round(ok));
+  }
+  return clampToRoom(item, room);
 }
 
 /** Perdeyi pencerenin ölçüsüne getirip önüne asar. */

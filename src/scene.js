@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CATALOG } from './catalog.js';
+import { alongAxis, createHandles } from './handles.js';
 import {
-  WALLS, clampToRoom, collisions, extents, moveWithRiders, placeOnWall, round, settle, snapToWalls, wallFrame, wallOf, wallU,
+  SIDES, WALLS, clampToRoom, collisions, extents, moveWithRiders, placeOnWall, resizeSide, round, settle, snapToWalls, wallFrame, wallOf, wallU,
 } from './geometry.js';
 import { TONE_COLORS, buildModel, disposeModel, mat } from './models.js';
 import { makeItem } from './store.js';
@@ -119,6 +120,8 @@ export function createView(canvas, overlay, store) {
   const itemGroup = new THREE.Group();
   const guides = new THREE.Group();
   scene.add(roomGroup, itemGroup, guides);
+  const handles = createHandles();
+  const touch = matchMedia('(pointer: coarse)');
 
   // ---- Oda ----
   const floorTextures = {};
@@ -259,7 +262,7 @@ export function createView(canvas, overlay, store) {
 
   // ---- Mobilyalar ----
   const nodes = new Map();
-  const shapeKey = (i) => [i.type, i.w, i.d, i.h, i.color, i.color2, i.on, i.level, i.tone, i.closed].join();
+  const shapeKey = (i) => [i.type, i.w, i.d, i.h, i.color, i.color2, i.on, i.level, i.tone, i.closed, i.frame, i.image?.pal, i.image?.px].join();
 
   function syncItems(items) {
     const alive = new Set(items.map((i) => i.id));
@@ -350,7 +353,7 @@ export function createView(canvas, overlay, store) {
     el.className = `olcu ${kind}`;
     el.textContent = text;
     overlay.append(el);
-    labels.push({ el, pos: new THREE.Vector3(...pos) });
+    labels.push({ el, pos: new THREE.Vector3(...pos), kind });
   }
   function outline(it, material) {
     const c = Math.cos(it.rot * RAD);
@@ -373,6 +376,14 @@ export function createView(canvas, overlay, store) {
     const { room, items, step } = store.state;
     const X = room.width / 2;
     const Z = room.depth / 2;
+    const swing = (wall, offset, width) => {
+      const f = wallFrame(wall, room);
+      const at = (u, v) => [f.ox + f.ux * u + f.ix * v, 0.03, f.oz + f.uz * u + f.iz * v];
+      const arc = [at(offset, 0)];
+      for (let a = 90; a >= 0; a -= 6) arc.push(at(offset + Math.cos(a * RAD) * width, Math.sin(a * RAD) * Math.abs(width)));
+      addLine(arc, alertMat);
+    };
+    handles.place(step === 3 && (!drag || drag.side) ? store.item : null, room, mode === 'plan');
 
     if (mode === 'plan' || step === 1) {
       const o = 0.34;
@@ -386,11 +397,14 @@ export function createView(canvas, overlay, store) {
     if (mode === 'plan')
       for (const op of room.openings.filter((p) => p.type === 'door')) {
         // Kapının açılırken taradığı alan
-        const f = wallFrame(op.wall, room);
-        const at = (u, v) => [f.ox + f.ux * u + f.ix * v, 0.03, f.oz + f.uz * u + f.iz * v];
-        const arc = [at(op.offset, 0)];
-        for (let a = 90; a >= 0; a -= 6) arc.push(at(op.offset + Math.cos(a * RAD) * op.width, Math.sin(a * RAD) * op.width));
-        addLine(arc, alertMat);
+        swing(op.wall, op.offset, op.width);
+      }
+    if (mode === 'plan')
+      for (const i of items) {
+        const { door, leaves } = CATALOG[i.type];
+        const from = wallU(i, room) - i.w / 2;
+        if (door === 'swing') swing(wallOf(i), from, i.w / (leaves ?? 1));
+        if (door === 'swing' && leaves > 1) swing(wallOf(i), from + i.w, -i.w / leaves);
       }
 
     const hits = collisions(items);
@@ -399,36 +413,41 @@ export function createView(canvas, overlay, store) {
     if (!it) return;
     outline(it, hits.has(it.id) ? alertMat : lineMat);
     const def = CATALOG[it.type];
+    if (drag?.side) {
+      const size = cm(it[SIDES[drag.side][0]]);
+      return addLabel(size, [it.x, it.y + it.h / 2, it.z], 'boyut');
+    }
     if (def.wall) {
       const f = wallFrame(wallOf(it), room);
       const u = wallU(it, room);
       const v = it.y + it.h / 2;
       const at = (a, b) => [f.ox + f.ux * a + f.ix * 0.02, b, f.oz + f.uz * a + f.iz * 0.02];
-      const gaps = [[at(0, v), at(u - it.w / 2, v), u - it.w / 2], [at(u + it.w / 2, v), at(f.length, v), f.length - u - it.w / 2], [at(u, 0), at(u, it.y), it.y]];
+      const gaps = [[at(0, v), at(u - it.w / 2, v), u - it.w / 2], [at(f.length, v), at(u + it.w / 2, v), f.length - u - it.w / 2], [at(u, 0), at(u, it.y), it.y]];
       for (const [a, b, len] of gaps) measure(a, b, len);
     } else {
       const { ex, ez } = extents(it);
       const y = def.ceiling || it.y > 0 ? it.y : 0.02;
       measure([-X, y, it.z], [it.x - ex, y, it.z], it.x - ex + X);
-      measure([it.x + ex, y, it.z], [X, y, it.z], X - it.x - ex);
+      measure([X, y, it.z], [it.x + ex, y, it.z], X - it.x - ex);
       measure([it.x, y, -Z], [it.x, y, it.z - ez], it.z - ez + Z);
-      measure([it.x, y, it.z + ez], [it.x, y, Z], Z - it.z - ez);
+      measure([it.x, y, Z], [it.x, y, it.z + ez], Z - it.z - ez);
     }
   }
+  /** a duvarda, b eşyada. Yazı duvara yakın durur ki okun üstüne binmesin. */
   function measure(a, b, len) {
     if (len < 0.03) return;
     addLine([a, b], lineMat);
-    if (len >= 0.12) addLabel(cm(len), a.map((v, i) => (v + b[i]) / 2));
+    if (len >= 0.12) addLabel(cm(len), a.map((v, i) => v + (b[i] - v) * 0.3));
   }
 
   // ---- Çizim ----
   const v = new THREE.Vector3();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  function updateWalls() {
-    const p = camera().position;
+  function updateWalls(cam = camera(), selected = store.selected) {
+    const p = cam.position;
     for (const w of walls) {
       const inside = (p.x - w.frame.ox) * w.frame.ix + (p.z - w.frame.oz) * w.frame.iz > 0;
-      w.shown = mode === 'plan' || inside;
+      w.shown = cam === camPlan || inside;
       // Gizlenen duvar gölge vermeyi sürdürür, ışık kamera dönünce değişmez.
       w.paint.colorWrite = w.paint.depthWrite = w.shown;
       w.extras.visible = w.shown;
@@ -437,8 +456,8 @@ export function createView(canvas, overlay, store) {
       const n = nodes.get(it.id);
       if (!n) continue;
       const def = CATALOG[it.type];
-      const hidden = def.wall && !walls.find((w) => w.id === wallOf(it)).shown && it.id !== store.selected;
-      const overhead = mode === 'plan' && def.ceiling && it.id !== store.selected;
+      const hidden = def.wall && !walls.find((w) => w.id === wallOf(it)).shown && it.id !== selected;
+      const overhead = cam === camPlan && def.ceiling && it.id !== selected;
       for (const c of n.group.children) if (!c.isLight) c.visible = !hidden && !overhead;
     }
   }
@@ -447,9 +466,20 @@ export function createView(canvas, overlay, store) {
     updateWalls();
     renderer.render(scene, camera());
     const { clientWidth: w, clientHeight: h } = canvas;
+    if (handles.active) {
+      handles.layout(camera(), h, touch.matches ? 58 : 46);
+      renderer.autoClear = false;
+      renderer.clearDepth();
+      renderer.render(handles.scene, camera());
+      renderer.autoClear = true;
+    }
+    const at = (p) => [((p.x + 1) / 2) * w, ((1 - p.y) / 2) * h];
+    const busy = handles.active ? handles.middles.map((p) => at(p.project(camera()))) : [];
     for (const l of labels) {
-      v.copy(l.pos).project(camera());
-      l.el.style.transform = `translate(-50%, -50%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
+      const [x, y] = at(v.copy(l.pos).project(camera()));
+      // Dar ekranda ölçü yazısı oku örtmesin.
+      l.el.hidden = !l.kind && busy.some(([a, b]) => Math.abs(a - x) < 44 && Math.abs(b - y) < 30);
+      l.el.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px)`;
     }
   }
   let last = 0;
@@ -487,6 +517,32 @@ export function createView(canvas, overlay, store) {
     Object.assign(camPlan, { left: -half * aspect, right: half * aspect, top: half, bottom: -half });
     camPlan.updateProjectionMatrix();
   }
+  /** Pencerelerin ve asılı eşyaların en çok göründüğü köşeden, odayı tam kavrayan kamera. */
+  function niceCamera(aspect) {
+    const { room, items } = store.state;
+    const worth = { n: 0, e: 0, s: 0, w: 0 };
+    for (const o of room.openings) worth[o.wall] += o.type === 'window' ? 3 : 1;
+    for (const i of items) if (CATALOG[i.type].wall) worth[wallOf(i)] += 1;
+    const score = ([x, z]) => worth[x > 0 ? 'w' : 'e'] + worth[z > 0 ? 'n' : 's'];
+    const [sx, sz] = [[1, 1], [-1, 1], [1, -1], [-1, -1]].reduce((a, b) => (score(b) > score(a) ? b : a));
+    const cam = new THREE.PerspectiveCamera(24, aspect, 0.1, 120);
+    const dir = new THREE.Vector3(sx * 0.62, 0.55, sz * 0.8).normalize();
+    const mid = new THREE.Vector3(0, room.height * 0.45, 0);
+    const corners = [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [-0.1, room.height].map((y) => new THREE.Vector3(x * (room.width / 2 + T), y, z * (room.depth / 2 + T)))));
+    let dist = 4;
+    const fits = () => {
+      cam.position.copy(dir).multiplyScalar(dist).add(mid);
+      cam.lookAt(mid);
+      cam.updateMatrixWorld(true);
+      return corners.every((c) => {
+        const p = c.clone().project(cam);
+        return p.z < 1 && Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.9;
+      });
+    };
+    while (!fits() && dist < 100) dist *= 1.03;
+    return cam;
+  }
+
   let shift = 0;
   /** Oda, üstünü örten kartlardan uzak dursun diye görüntü yatayda kaydırılır. */
   function applyShift() {
@@ -571,7 +627,30 @@ export function createView(canvas, overlay, store) {
     canvas.classList.add('tasiyor');
   }
 
+  function beginResize(side) {
+    const { from, dir } = handles.spec(side);
+    const it = store.item;
+    drag = { id: it.id, side, start: { ...it }, from: from.clone(), dir: dir.clone() };
+    drag.at = alongAxis(ray.ray, from, dir) ?? 0;
+    controls().enabled = false;
+    canvas.classList.add('tasiyor');
+  }
+
+  function resizeTo() {
+    const at = alongAxis(ray.ray, drag.from, drag.dir);
+    if (at === null) return;
+    store.live(({ items, room }) => {
+      const it = items.find((i) => i.id === drag.id);
+      if (!it) return;
+      const { x, y, z, w, d, h } = drag.start;
+      Object.assign(it, { x, y, z, w, d, h });
+      resizeSide(it, drag.side, round(drag.start[SIDES[drag.side][0]] + at - drag.at, 0.01), room);
+      settle(items, room);
+    });
+  }
+
   function dragTo() {
+    if (drag.side) return resizeTo();
     store.live(({ items, room }) => {
       const it = items.find((i) => i.id === drag.id);
       if (!it) return;
@@ -606,6 +685,11 @@ export function createView(canvas, overlay, store) {
     down = { x: e.clientX, y: e.clientY };
     if (store.state.step < 3) return;
     aim(e);
+    const side = handles.pick(ray);
+    if (side) {
+      handles.hover(side);
+      return beginResize(side);
+    }
     const h = pick();
     if (!h) return;
     const wasSelected = store.selected === h.id;
@@ -621,12 +705,15 @@ export function createView(canvas, overlay, store) {
       dragTo();
     } else if (e.target === canvas && !e.buttons && e.pointerType === 'mouse' && store.state.step === 3) {
       aim(e);
-      canvas.classList.toggle('tutulur', Boolean(pick()));
+      const side = handles.pick(ray);
+      if (handles.hover(side)) invalidate();
+      canvas.classList.toggle('tutulur', Boolean(side || pick()));
     }
   });
   const endDrag = (e) => {
     if (drag) {
       drag = null;
+      handles.hover(null);
       controls().enabled = true;
       canvas.classList.remove('tasiyor');
       store.finish();
@@ -640,34 +727,35 @@ export function createView(canvas, overlay, store) {
   addEventListener('pointercancel', endDrag);
 
   // ---- Katalog resimleri ----
-  function thumbnails(types) {
-    const size = 168;
-    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    r.setSize(size, size, false);
-    r.toneMapping = THREE.NeutralToneMapping;
-    const s = new THREE.Scene();
-    s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
-    s.environmentIntensity = 0.8;
-    const key = new THREE.DirectionalLight('#fff', 2);
-    key.position.set(1, 2, 2);
-    s.add(key);
-    const cam = new THREE.PerspectiveCamera(22, 1, 0.01, 60);
-    const out = {};
-    for (const type of types) {
-      const g = buildModel(makeItem(type, { closed: CATALOG[type].covers }));
-      s.add(g);
-      const ball = new THREE.Box3().setFromObject(g).getBoundingSphere(new THREE.Sphere());
-      const dir = CATALOG[type].flat ? [0.5, 1.4, 1] : CATALOG[type].wall ? [0.35, 0.2, 1] : [0.65, 0.5, 1];
-      cam.position.set(...dir).normalize().multiplyScalar((ball.radius / Math.sin(11 * RAD)) * 0.95).add(ball.center);
-      cam.lookAt(ball.center);
-      r.render(s, cam);
-      out[type] = r.domElement.toDataURL();
-      s.remove(g);
-      disposeModel(g);
+  let studio = null;
+  const thumbs = {};
+  /** Resimler ilk istendiğinde çekilir, katalog büyüdükçe giriş yavaşlamaz. */
+  function thumbnail(type) {
+    if (thumbs[type]) return thumbs[type];
+    if (!studio) {
+      const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      r.setSize(168, 168, false);
+      r.toneMapping = THREE.NeutralToneMapping;
+      const s = new THREE.Scene();
+      s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+      s.environmentIntensity = 0.8;
+      const key = new THREE.DirectionalLight('#fff', 2);
+      key.position.set(1, 2, 2);
+      s.add(key);
+      studio = { r, s, cam: new THREE.PerspectiveCamera(22, 1, 0.01, 60) };
     }
-    r.dispose();
-    r.forceContextLoss();
-    return out;
+    const { r, s, cam } = studio;
+    const def = CATALOG[type];
+    const g = buildModel(makeItem(type, { closed: def.covers }));
+    s.add(g);
+    const ball = new THREE.Box3().setFromObject(g).getBoundingSphere(new THREE.Sphere());
+    const dir = def.look ?? (def.flat ? [0.5, 1.4, 1] : def.wall ? [0.35, 0.2, 1] : [0.65, 0.5, 1]);
+    cam.position.set(...dir).normalize().multiplyScalar((ball.radius / Math.sin(11 * RAD)) * 0.95).add(ball.center);
+    cam.lookAt(ball.center);
+    r.render(s, cam);
+    s.remove(g);
+    disposeModel(g);
+    return (thumbs[type] = r.domElement.toDataURL());
   }
 
   function sync() {
@@ -689,7 +777,7 @@ export function createView(canvas, overlay, store) {
 
   return {
     frameRoom,
-    thumbnails,
+    thumbnail,
     get mode() {
       return mode;
     },
@@ -715,13 +803,33 @@ export function createView(canvas, overlay, store) {
       aim(e);
       dragTo();
     },
-    photo() {
+    /**
+     * Odanın çizgisiz, seçimsiz fotoğrafı. nice: kameradan bağımsız en iyi köşe.
+     * clear: arkası şeffaf. long: uzun kenar, piksel.
+     */
+    capture({ nice = false, clear = false, long = 2048 } = {}) {
+      const aspect = nice ? 1 : canvas.clientWidth / canvas.clientHeight;
+      const cam = nice ? niceCamera(aspect) : camera();
+      const [w, h] = aspect > 1 ? [long, Math.round(long / aspect)] : [Math.round(long * aspect), long];
+      const back = scene.background;
+      cam3d.clearViewOffset(); // panel boşluğu fotoğrafa girmesin
+      if (clear) scene.background = null;
       guides.visible = false;
-      render();
-      const url = canvas.toDataURL('image/png');
+      updateWalls(cam, null);
+      renderer.setPixelRatio(1);
+      renderer.setSize(w, h, false);
+      renderer.render(scene, cam);
+      const out = document.createElement('canvas');
+      out.width = w;
+      out.height = h;
+      out.getContext('2d').drawImage(canvas, 0, 0);
+      scene.background = back;
       guides.visible = true;
-      invalidate();
-      return url;
+      applyShift();
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+      render();
+      return out;
     },
   };
 }

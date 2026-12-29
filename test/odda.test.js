@@ -5,9 +5,11 @@ import { browserAccounts, validNick, validPin } from '../src/accounts.js';
 import { DEMO_ROOM, EMPTY_ROOM } from '../src/room-data.js';
 import { describeSky, sunAt, weatherKind } from '../src/sky.js';
 import {
-  clampToRoom, collisions, extents, findSpot, footprintsOverlap, moveWithRiders, placeOnWall,
+  clampToRoom, collisions, extents, findSpot, footprintsOverlap, moveWithRiders, placeOnWall, resizeSide,
   roomProblem, settle, snapToWalls, wallOf, wallU, WALLS,
 } from '../src/geometry.js';
+import { ART } from '../src/art.js';
+import { PIXEL_MAX, cleanPixels, pixelSize, pixelate, unpack } from '../src/pixel.js';
 import { createStore, makeItem, normalize } from '../src/store.js';
 
 const room = { width: 4, depth: 3, height: 2.7, openings: [] };
@@ -176,4 +178,78 @@ test('güneş konumu ve gökyüzü', () => {
   assert.deepEqual([night.phase, night.day, night.kind, night.season, night.clock], ['Gece', 0, 'yagmur', 'kis', '23:00']);
   assert.equal(at('2026-07-01T09:00:00Z').phase, 'Gündüz');
   assert.deepEqual([0, 2, 3, 45, 61, 73, 81, 86, 95].map(weatherKind), ['acik', 'bulutlu', 'kapali', 'sis', 'yagmur', 'kar', 'yagmur', 'kar', 'firtina']);
+});
+
+test('ok çekilince karşı kenar yerinde kalır, eşya duvarda durur', () => {
+  const t = makeItem('table', { x: 0.5, z: 0 });
+  const left = t.x - t.w / 2;
+  resizeSide(t, 'right', 1.6, room);
+  assert.ok(Math.abs(t.x - t.w / 2 - left) < 0.002 && t.w === 1.6);
+  resizeSide(t, 'right', 9, room);
+  assert.ok(Math.abs(t.x + t.w / 2 - 2) < 0.003 && Math.abs(t.x - t.w / 2 - left) < 0.003);
+  resizeSide(t, 'right', 0, room);
+  assert.ok(t.w === 0.1 && Math.abs(t.x - t.w / 2 - left) < 0.003);
+  // 90 derece dönük eşyada genişlik oklarının ekseni z olur.
+  const r = makeItem('table', { rot: 90, w: 1, d: 0.6 });
+  resizeSide(r, 'right', 1.2, room);
+  assert.deepEqual([r.x, r.z, r.w], [0, -0.1, 1.2]);
+  // Açılı eşya da odadan taşmaz.
+  const a = resizeSide(makeItem('table', { rot: 30, x: 0.4 }), 'front', 9, room);
+  const { ex, ez } = extents(a);
+  assert.ok(Math.abs(a.x) + ex <= 2.002 && Math.abs(a.z) + ez <= 1.502);
+});
+
+test('asılı ve tavandaki eşyanın okları', () => {
+  for (const w of WALLS) {
+    const p = placeOnWall(makeItem('poster'), room, w, 1.5);
+    const right = wallU(p, room) + p.w / 2;
+    const top = p.y + p.h;
+    resizeSide(p, 'left', 0.8, room);
+    resizeSide(p, 'bottom', 1, room);
+    assert.ok(Math.abs(wallU(p, room) + p.w / 2 - right) < 0.002 && Math.abs(p.y + p.h - top) < 0.002, w);
+    resizeSide(p, 'top', 9, room);
+    assert.ok(Math.abs(p.y + p.h - room.height) < 0.002);
+  }
+  const lamp = settle([makeItem('pendant')], room)[0];
+  resizeSide(lamp, 'bottom', 1.2, room);
+  assert.ok(Math.abs(lamp.y + 1.2 - room.height) < 1e-6);
+  const door = placeOnWall(makeItem('doorPanel'), room, 'w', 1, 0.7);
+  assert.equal(door.y, 0);
+});
+
+test('klavye ve mouse monitörün önüne sığar, kedi yatağa çıkar, köpek masaya çıkmaz', () => {
+  const items = [makeItem('desk')];
+  for (const t of ['monitor', 'keyboard', 'mouse']) items.push(findSpot(makeItem(t), items, room));
+  settle(items, room);
+  assert.equal(collisions(items).size, 0);
+  assert.ok(items.slice(1).every((i) => i.y === CATALOG.desk.h));
+  const bed = makeItem('bed');
+  const [, cat, dog] = settle([bed, makeItem('cat'), makeItem('dog', { x: 0.4 })], room);
+  assert.ok(cat.y > 0.4 && dog.y > 0.4);
+  assert.equal(collisions([bed, cat]).size, 0);
+  assert.equal(settle([makeItem('desk'), makeItem('dog')], room)[1].y, 0);
+});
+
+test('poster görseli küçük piksel resme iner, bozuk veri alınmaz', () => {
+  const [w, h] = pixelSize(4000, 3000);
+  assert.deepEqual([w, h], [PIXEL_MAX, 60]);
+  const rgba = new Uint8ClampedArray(w * h * 4).map((_, i) => (i % 4 === 3 ? 255 : (i * 7919) % 256));
+  const p = pixelate(rgba, w, h);
+  assert.deepEqual(cleanPixels(p), p);
+  assert.ok(JSON.stringify(p).length < 7000);
+  // Az renkli görselde renkler aynen kalır.
+  const two = pixelate([255, 0, 0, 255, 0, 0, 255, 255], 2, 1);
+  assert.deepEqual([...unpack(two)], [255, 0, 0, 255, 0, 0, 255, 255]);
+  assert.deepEqual([...unpack(pixelate([9, 9, 9, 255], 1, 1))], [9, 9, 9, 255]);
+  for (const bad of [null, { ...p, w: 81 }, { ...p, px: p.px.slice(1) }, { ...p, pal: 'url(x)' }, { ...p, px: '<'.repeat(w * h) }]) assert.equal(cleanPixels(bad), null);
+  const s = normalize({ room, items: [{ type: 'poster', image: p, frame: 'klasik' }, { type: 'poster', image: 'http://x', frame: 'x' }] });
+  assert.deepEqual([s.items[0].image, s.items[0].frame, s.items[1].image, s.items[1].frame], [p, 'klasik', null, 'ince']);
+});
+
+test('katalogdaki her tablonun geçerli bir resmi ve doğru oranı var', () => {
+  for (const [type, def] of Object.entries(CATALOG).filter(([, d]) => d.art)) {
+    const a = ART[def.art];
+    assert.deepEqual(cleanPixels(a), a, type);
+    assert.ok(Math.abs(def.w / def.h / (a.w / a.h) - 1) < 0.08, type);
+  }
 });
