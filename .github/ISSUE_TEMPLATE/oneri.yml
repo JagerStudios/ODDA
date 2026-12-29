@@ -1,0 +1,11 @@
+name: Öneri
+description: Yeni eşya ya da özellik
+labels: [enhancement]
+body:
+  - type: textarea
+    id: oneri
+    attributes:
+      label: Ne eklensin?
+      description: Eşya öneriyorsan yaklaşık en, boy ve yüksekliğini de yaz.
+    validations:
+      required: true

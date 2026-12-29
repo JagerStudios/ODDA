@@ -8,5 +8,5 @@ process.env.VITE_SITE_URL ??= repo ? `https://${owner.toLowerCase()}.github.io/$
 // Göreli yollar, sitenin github.io/<repo>/ altında da çalışmasını sağlar.
 export default defineConfig({
   base: './',
-  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 900, license: { fileName: 'lisanslar.md' } },
 });

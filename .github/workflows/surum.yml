@@ -1,0 +1,69 @@
+name: Sürüm çıkar
+
+# Sürüm numarası package.json'dan, notlar CHANGELOG.md'den gelir.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: surum
+
+jobs:
+  surum:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      IMAGE: ghcr.io/jagerstudios/odda
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Sürüm numarasını ve notlarını hazırla
+        run: |
+          surum=$(node -p "require('./package.json').version")
+          if git ls-remote --exit-code --tags origin "refs/tags/v$surum" > /dev/null; then
+            echo "::error::v$surum zaten yayınlanmış. package.json içindeki numarayı yükselt."
+            exit 1
+          fi
+          awk -v baslik="## $surum" '$0 == baslik { al = 1; next } /^## / { al = 0 } al' CHANGELOG.md > "$RUNNER_TEMP/notlar.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notlar.md"; then
+            echo "::error::CHANGELOG.md içinde $surum için not yok."
+            exit 1
+          fi
+          echo "SURUM=$surum" >> "$GITHUB_ENV"
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Site dosyalarını paketle
+        run: cd dist && zip -r "$RUNNER_TEMP/odda-$SURUM.zip" .
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.SURUM }}
+            ${{ env.IMAGE }}:latest
+
+      - name: GitHub sürümünü oluştur
+        run: |
+          gh release create "v$SURUM" "$RUNNER_TEMP/odda-$SURUM.zip" \
+            --target "$GITHUB_SHA" --title "ODDA $SURUM" --notes-file "$RUNNER_TEMP/notlar.md"
