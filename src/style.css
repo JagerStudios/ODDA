@@ -35,6 +35,7 @@ h3 { font-size: var(--kucuk); font-weight: 600; }
 
 /* Ölçü etiketleri */
 #olculer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.olcu.boyut { background: var(--turuncu); color: var(--yesil); font-size: var(--orta); padding: 3px 10px; }
 .olcu {
   position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: var(--kose); white-space: nowrap;
   background: var(--yesil); color: #fff; font-size: var(--kucuk); font-weight: 600; font-variant-numeric: tabular-nums;
@@ -169,6 +170,15 @@ dialog::backdrop { background: rgb(18 55 42 / 0.45); }
 dialog form { display: grid; gap: 12px; }
 dialog form > div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 
+.paylas { width: min(820px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; overflow: hidden; }
+.paylas[open] { display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.onizleme { background: var(--alan); display: grid; place-items: center; padding: 20px; height: min(620px, calc(100dvh - 32px)); min-height: 0; }
+.onizleme img { max-width: 100%; max-height: 100%; min-height: 0; display: block; }
+.onizleme.bos img { background: repeating-conic-gradient(#d5dcd7 0 25%, #fff 0 50%) 0 0 / 22px 22px; }
+.yan { padding: 20px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; min-height: 0; }
+.yan header { display: flex; justify-content: space-between; align-items: flex-start; }
+.yollar { display: grid; gap: 8px; margin-top: auto; }
+
 @media (max-width: 760px) {
   #app { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
   #sahne { grid-column: 1; }
@@ -186,6 +196,11 @@ dialog form > div { display: flex; justify-content: flex-end; gap: 8px; margin-t
   #giris img { height: 38px; margin: 0; }
   #giris h1 { font-size: var(--baslik); }
   h1, h2 { font-size: var(--orta); }
+  .paylas[open] { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; height: calc(100dvh - 32px); }
+  .onizleme { height: auto; padding: 12px; }
+  .yan { padding: 14px 16px 16px; gap: 10px; }
+  .yollar { grid-template-columns: repeat(3, 1fr); }
+  .yollar button { padding: 6px; line-height: 1.2; }
 }
 /* Parmakla kullanım: daha büyük hedefler, iOS'un yazarken yakınlaştırmaması için 16px kutular. */
 @media (pointer: coarse) {

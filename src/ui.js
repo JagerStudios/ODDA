@@ -1,8 +1,10 @@
 // Paneller, araç çubuğu ve seçili eşya kartı.
-import { BACKDROP_SWATCHES, CATALOG, CATEGORIES, FLOOR_SWATCHES, SWATCHES, WALL_SWATCHES } from './catalog.js';
+import { BACKDROP_SWATCHES, CATALOG, CATEGORIES, FLOOR_SWATCHES, FRAMES, SWATCHES, WALL_SWATCHES } from './catalog.js';
 import { LIMITS, WALLS, WALL_NAMES, clampToRoom, collisions, findSpot, moveWithRiders, normDeg, placeOnWall, round, settle, snapToWalls, wallFrame, wallOf, wallU } from './geometry.js';
 import { CITIES, WEATHER_NAMES, searchCity } from './sky.js';
 import { choice, cmField, colors, group, h, select } from './dom.js';
+import { pixelateFile } from './pixel.js';
+import { createShare } from './share.js';
 import { fit, makeItem, makeOpening } from './store.js';
 import logo from './logo.svg';
 
@@ -19,6 +21,7 @@ const ICONS = {
   center: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   close: 'M6 6l12 12M18 6 6 18',
   menu: 'M4 7h16M4 12h16M4 17h16',
+  camera: 'M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5z',
 };
 
 export function createUI({ store, view, app }) {
@@ -26,7 +29,6 @@ export function createUI({ store, view, app }) {
   const top = document.getElementById('ust');
   const card = document.getElementById('secili');
   const toastEl = document.getElementById('bildirim');
-  let thumbs = {};
   let toastTimer;
 
   function toast(text) {
@@ -72,6 +74,7 @@ export function createUI({ store, view, app }) {
     const fresh = makeItem(type, props);
     const inner = wallFrame('n', room).length;
     if (!CATALOG[type].wall) fresh.w = Math.min(fresh.w, Math.max(inner, room.depth));
+    if (CATALOG[type].flat) [fresh.w, fresh.d] = [Math.min(fresh.w, room.width - 0.1), Math.min(fresh.d, room.depth - 0.1)].map((v) => round(v, 0.01));
     const spot = findSpot(fresh, items, room);
     store.change((s) => {
       s.items.push(spot);
@@ -260,7 +263,7 @@ export function createUI({ store, view, app }) {
       const found = Object.entries(CATALOG).filter(([, d]) => (q ? d.name.toLocaleLowerCase('tr').includes(q) : d.cat === category));
       grid.replaceChildren(
         ...found.map(([type, d]) => {
-          const b = h('button', { type: 'button' }, h('img', { src: thumbs[type], alt: '', draggable: 'false' }), d.name, h('small', {}, `${cm(d.w)} × ${cm(d.d)} cm`));
+          const b = h('button', { type: 'button' }, h('img', { src: view.thumbnail(type), alt: '', draggable: 'false' }), d.name, h('small', {}, `${cm(d.w)} × ${cm(d.wall ? d.h : d.d)} cm`));
           catalogButton(b, type);
           return b;
         }),
@@ -349,6 +352,49 @@ export function createUI({ store, view, app }) {
     content.scrollTop = scroll;
   }
 
+  /** Poster görseli: dosya burada pikselleşir, odaya yalnızca küçük hâli girer. */
+  function posterImage(id) {
+    const target = () => store.state.items.find((i) => i.id === id);
+    const input = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
+      const [f] = input.files;
+      input.value = '';
+      if (!f) return;
+      try {
+        const image = await pixelateFile(f);
+        if (!target()) return;
+        store.change(({ items, room }) => {
+          const it = target();
+          // Poster, alanı aynı kalarak görselin oranını alır.
+          const area = it.w * it.h;
+          const ratio = Math.min(4, Math.max(0.25, image.w / image.h));
+          const [wall, u, mid] = [wallOf(it), wallU(it, room), it.y + it.h / 2];
+          const h = Math.min(room.height, Math.sqrt(area / ratio));
+          Object.assign(it, { image, h: round(h, 0.01), w: round(Math.min(h * ratio, wallFrame(wall, room).length), 0.01) });
+          placeOnWall(it, room, wall, u, mid - it.h / 2);
+          // Yeni oran yandaki eşyaya taşarsa boş duvara geçer.
+          if (collisions(items).has(it.id)) {
+            const spot = findSpot(it, items, room);
+            if (!collisions(items.map((i) => (i === it ? spot : i))).has(it.id)) Object.assign(it, spot);
+          }
+          fit(items, room);
+        });
+      } catch {
+        toast('Bu görsel açılamadı. JPG, PNG ya da WebP dosyası dene.');
+      }
+    } });
+    const pick = h('button', { type: 'button', className: 'ikinci', onclick: () => input.click() });
+    const clear = h('button', { type: 'button', className: 'ikinci tehlike', onclick: () => store.change(() => (target().image = null)) }, 'Görseli kaldır');
+    return {
+      el: h('div', { className: 'grup' }, h('h3', {}, 'Görsel'), h('div', { className: 'isler' }, pick, clear), input,
+        h('p', { className: 'not' }, 'Görsel piksel resme çevrilir. Asıl dosya kaydedilmez, hiçbir yere gönderilmez.')),
+      update: () => {
+        const has = Boolean(target()?.image);
+        pick.textContent = has ? 'Değiştir' : 'Görsel seç';
+        clear.hidden = !has;
+      },
+    };
+  }
+
   // ---- Seçili eşya ----
   let shown = { id: null };
   function renderCard() {
@@ -365,11 +411,16 @@ export function createUI({ store, view, app }) {
       { el: warn, update: () => (warn.hidden = !collisions(store.state.items).has(it.id)) },
     ];
     const dims = [dim('Genişlik', 'w'), dim('Derinlik', 'd'), dim('Yükseklik', 'h', 450)];
-    parts.push({ el: h('div', { className: 'alanlar' }, dims.map((d) => d.el)), update: () => dims.forEach((d) => d.update()) });
-    if (def.wall) {
+    parts.push({ el: h('div', { className: 'grup' }, h('div', { className: 'alanlar' }, dims.map((d) => d.el)), h('p', { className: 'not' }, 'Turuncu okları çekerek de uzatıp kısaltabilirsin.')), update: () => dims.forEach((d) => d.update()) });
+    if (def.upload) parts.push(posterImage(it.id));
+    if (def.frame) {
+      const f = choice('Çerçeve', FRAMES, () => get().frame, (v) => editItem((i) => (i.frame = v)));
+      parts.push({ el: h('div', { className: 'grup' }, h('h3', {}, 'Çerçeve'), f.el), update: f.update });
+    }
+    if (def.wall && !def.ground) {
       const y = cmField('Yerden yükseklik', () => get().y, (v) => editItem((i) => (i.y = v)), { min: 0, max: 450 });
       parts.push(y);
-    } else {
+    } else if (!def.wall) {
       const id = 'aci';
       const out = h('output', { htmlFor: undefined });
       const range = h('input', { type: 'range', id, min: '0', max: '359', step: '1',
@@ -399,7 +450,8 @@ export function createUI({ store, view, app }) {
       const c = choice('Perde', [[false, 'Açık'], [true, 'Kapalı']], () => get().closed, (v) => editItem((i) => (i.closed = v)));
       parts.push({ el: h('div', { className: 'grup' }, h('h3', {}, 'Perde'), c.el), update: c.update });
     }
-    parts.push(paint(def.parts?.[0] ?? 'Renk', 'color'));
+    const main = paint(def.frame ? 'Çerçeve rengi' : def.parts?.[0] ?? 'Renk', 'color');
+    parts.push({ el: main.el, update: () => ((main.el.hidden = get().frame === 'yok'), main.update()) });
     if (def.color2) parts.push(paint(def.parts[1], 'color2'));
     const g = group(...parts);
     card.replaceChildren(
@@ -437,7 +489,6 @@ export function createUI({ store, view, app }) {
   const save = (name, url) => h('a', { download: name, href: url }).click();
   const menuItem = (name, fn, cls) => h('button', { type: 'button', className: cls, onclick: () => ((menu.open = false), fn()) }, name);
   const menu = h('details', { className: 'menu' }, h('summary', { 'aria-label': 'Menü', title: 'Menü' }, icon(ICONS.menu)), h('div', {},
-    menuItem('Fotoğraf indir', () => save('odda-oda.png', view.photo())),
     menuItem('Oda dosyasını indir', () => {
       const url = URL.createObjectURL(new Blob([JSON.stringify(store.state, null, 2)], { type: 'application/json' }));
       save('odda-oda.json', url);
@@ -455,7 +506,9 @@ export function createUI({ store, view, app }) {
     ask.returnValue = '';
   });
   document.body.append(ask);
-  top.append(mode.el, h('div', { className: 'sag' }, h('div', { className: 'cubuk' }, undo, redo, tool('Odayı ortala', ICONS.center, app.frame), menu), file));
+  const share = createShare({ view, store, icon });
+  const shoot = tool('Fotoğraf çek ve paylaş', ICONS.camera, share.open);
+  top.append(mode.el, h('div', { className: 'sag' }, h('div', { className: 'cubuk' }, shoot), h('div', { className: 'cubuk' }, undo, redo, tool('Odayı ortala', ICONS.center, app.frame), menu), file));
 
   function update(live = false) {
     if (!app.user) return;
@@ -467,7 +520,7 @@ export function createUI({ store, view, app }) {
   store.subscribe(update);
 
   addEventListener('keydown', (e) => {
-    if (!app.user || ask.open) return;
+    if (!app.user || ask.open || share.isOpen) return;
     const typing = e.target.closest?.('input:not([type="range"]), select');
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
@@ -507,7 +560,6 @@ export function createUI({ store, view, app }) {
       if (!on) card.hidden = true;
       current = { key: '' };
       shown = { id: null };
-      if (on && !Object.keys(thumbs).length) thumbs = view.thumbnails(Object.keys(CATALOG));
       update();
     },
     refresh: update,
