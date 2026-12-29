@@ -1,5 +1,6 @@
 // Oda durumu ve geri alma geçmişi.
-import { CATALOG } from './catalog.js';
+import { CATALOG, FRAMES } from './catalog.js';
+import { cleanPixels } from './pixel.js';
 import { EMPTY_ROOM } from './room-data.js';
 import { LIMITS, WALLS, clamp, clampToRoom, normDeg, placeOnWall, roomProblem, round, settle, wallOf, wallU } from './geometry.js';
 
@@ -36,6 +37,8 @@ export function makeItem(type, props = {}) {
     item.level = num(props.level, 0.1, 1, 0.7);
     item.tone = oneOf(props.tone, TONES);
   }
+  if (def.frame) item.frame = oneOf(props.frame, [def.frame, ...FRAMES.map(([id]) => id)]);
+  if (def.upload) item.image = cleanPixels(props.image);
   if (def.covers) item.closed = props.closed === true;
   return item;
 }

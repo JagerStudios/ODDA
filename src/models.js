@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { CATALOG } from './catalog.js';
+import { extraModels } from './models-extra.js';
 
 const materials = new Map();
 export function mat(color, rough = 0.75, metal = 0) {
@@ -513,13 +514,15 @@ const MODELS = {
   },
 };
 
+Object.assign(MODELS, extraModels({ mat, shade, box, cyl, rod, wheel, legs, METAL, BLACK }));
+
 export function buildModel(item) {
   const def = CATALOG[item.type];
   const g = new THREE.Group();
-  MODELS[def.model ?? item.type](g, item);
+  MODELS[def.model ?? item.type](g, item, def);
   g.traverse((o) => {
     if (!o.isMesh) return;
-    o.castShadow = !def.flat && !def.light;
+    o.castShadow = !def.flat && !def.light && !o.userData.clear;
     o.receiveShadow = true;
   });
   return g;
@@ -528,6 +531,10 @@ export function buildModel(item) {
 export function disposeModel(group) {
   group.traverse((o) => {
     o.geometry?.dispose();
-    if (o.material?.userData.own) o.material.dispose();
+    if (o.isInstancedMesh) o.dispose();
+    if (o.material?.userData.own) {
+      o.material.map?.dispose();
+      o.material.dispose();
+    }
   });
 }
