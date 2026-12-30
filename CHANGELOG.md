@@ -2,6 +2,12 @@
 
 Sürüm numaraları [Semantic Versioning](https://semver.org/lang/tr/) düzenini izler.
 
+## Yayınlanmadı
+
+- Odalar Supabase'de saklanır, aynı nickname ve PIN ile her cihazdan açılır
+- Tarayıcıda kayıtlı eski oda, aynı nickname ve PIN ile ilk girişte hesaba taşınır
+- Yöneticiye özel **Admin** sekmesi: kullanıcı listesi ve odaları salt okunur görme
+
 ## 1.0.0
 
 İlk sürüm.

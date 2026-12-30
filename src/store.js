@@ -119,6 +119,8 @@ export function createStore(initial, onSave = () => {}) {
   const store = {
     state: normalize(initial),
     selected: null,
+    /** Başkasının odasına bakılırken açık: hiçbir değişiklik işlenmez. */
+    locked: false,
     get item() {
       return store.state.items.find((i) => i.id === store.selected) ?? null;
     },
@@ -133,12 +135,13 @@ export function createStore(initial, onSave = () => {}) {
       for (const fn of listeners) fn(live);
     },
     select(id) {
-      if (store.selected === id) return;
+      if (store.locked || store.selected === id) return;
       store.selected = id;
       store.emit();
     },
     /** Sürükleme ya da renk seçme gibi süren bir değişiklik. finish() ile tek adıma dönüşür. */
     live(fn) {
+      if (store.locked) return;
       before ??= clone(store.state);
       fn(store.state);
       store.emit(true);
@@ -154,6 +157,7 @@ export function createStore(initial, onSave = () => {}) {
       store.emit();
     },
     change(fn) {
+      if (store.locked) return;
       store.finish();
       before = clone(store.state);
       fn(store.state);
@@ -173,6 +177,7 @@ export function createStore(initial, onSave = () => {}) {
     },
     /** Geri alma geçmişine girmeyen değişiklik (hangi adımda olunduğu gibi). */
     touch(fn) {
+      if (store.locked) return;
       fn(store.state);
       onSave(store.state);
       store.emit();
@@ -185,8 +190,9 @@ export function createStore(initial, onSave = () => {}) {
       store.change(() => (store.state = next));
     },
     /** Başka bir kullanıcının odasını açar, geçmişi sıfırlar. */
-    load(data, save) {
+    load(data, save, locked = false) {
       store.state = normalize(data);
+      store.locked = locked;
       store.selected = null;
       past = [];
       future = [];

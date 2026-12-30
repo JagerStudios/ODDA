@@ -16,10 +16,14 @@ export function createLogin(accounts, onEnter) {
   };
 
   // Yazım hatasıyla yanlışlıkla yeni oda açılmasın diye düğme ne olacağını söyler.
-  nick.addEventListener('input', async () => {
-    const value = nick.value;
-    const known = !validNick(value) || (await accounts.exists(value));
-    if (value === nick.value) button.textContent = known ? 'Odama gir' : 'Yeni oda aç';
+  let timer;
+  nick.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const value = nick.value;
+      const known = !validNick(value) || (await accounts.exists(value).catch(() => true));
+      if (value === nick.value) button.textContent = known ? 'Odama gir' : 'Yeni oda aç';
+    }, accounts.cloud ? 300 : 0);
   });
   pin.addEventListener('input', () => (pin.value = pin.value.replace(/\D/g, '')));
 
@@ -46,14 +50,18 @@ export function createLogin(accounts, onEnter) {
       h('label', { className: 'alan' }, 'Dört haneli PIN', pin),
       error,
       button,
-      h('p', { className: 'not' }, 'Odan yalnızca bu tarayıcıda saklanır. Başka yerde kullandığın bir PIN yazma.'),
+      h('p', { className: 'not' }, accounts.cloud
+        ? 'Odan ve seçtiğin şehir sunucuda saklanır, site yöneticisi görebilir. Başka yerde kullandığın bir PIN yazma.'
+        : 'Odan yalnızca bu tarayıcıda saklanır. Başka yerde kullandığın bir PIN yazma.'),
     ),
   );
 
   return {
-    show(on) {
+    show(on, problem = '') {
       root.hidden = !on;
       if (on) button.textContent = 'Odama gir';
+      error.textContent = problem;
+      error.hidden = !problem;
     },
   };
 }

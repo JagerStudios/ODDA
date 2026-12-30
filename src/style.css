@@ -46,7 +46,7 @@ h3 { font-size: var(--kucuk); font-weight: 600; }
 .marka img { height: 26px; display: block; }
 .kisi { display: flex; align-items: center; gap: 8px; font-size: var(--kucuk); min-width: 0; }
 .kisi b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.adimlar { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; margin: 0; padding: 0 20px; list-style: none; border-bottom: 1px solid var(--cizgi); }
+.adimlar { display: grid; grid-auto-flow: column; justify-content: space-between; margin: 0; padding: 0 20px; list-style: none; border-bottom: 1px solid var(--cizgi); }
 .adimlar button { border: 0; background: none; padding: 9px 0; margin-bottom: -1px; border-bottom: 3px solid transparent; color: var(--yesil-orta); }
 .adimlar button:hover { color: var(--yesil); }
 .adimlar [aria-current] { border-color: var(--yesil); color: var(--yesil); font-weight: 600; }
@@ -123,6 +123,15 @@ input[type='range'] { width: 100%; accent-color: var(--yesil); margin: 0; height
 .liste button:hover { background: var(--alan); }
 .liste button[aria-pressed='true'] { background: var(--alan); font-weight: 600; }
 .liste i { width: 14px; height: 14px; border-radius: 2px; background: var(--c); border: 1px solid rgb(18 55 42 / 0.22); flex: none; }
+.baslik { display: flex; justify-content: space-between; align-items: center; }
+.bakilan { display: grid; gap: 10px; padding: 12px; background: var(--alan); border-radius: var(--kose); font-size: var(--kucuk); overflow-wrap: anywhere; }
+.kisiler { list-style: none; margin: 0; padding: 0; }
+.kisiler li { border-top: 1px solid var(--cizgi); }
+.kisiler button { width: 100%; border: 0; background: none; padding: 9px 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; text-align: left; }
+.kisiler b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kisiler small, .kisiler time { font-size: var(--kucuk); color: var(--yesil-orta); }
+.kisiler small { grid-row: 2; }
+.kisiler button:hover:enabled, .kisiler [aria-pressed='true'] { background: var(--alan); }
 summary { padding: 8px 0; cursor: pointer; font-weight: 600; }
 
 /* Sahne üstü */

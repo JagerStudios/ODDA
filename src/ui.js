@@ -24,7 +24,7 @@ const ICONS = {
   camera: 'M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5z',
 };
 
-export function createUI({ store, view, app }) {
+export function createUI({ store, view, app, admin }) {
   const panel = document.getElementById('panel');
   const top = document.getElementById('ust');
   const card = document.getElementById('secili');
@@ -102,6 +102,7 @@ export function createUI({ store, view, app }) {
 
   // ---- Adımlar ----
   const goto = (step, fromHistory = false) => {
+    if (app.adminOpen) app.showAdmin(false);
     if (step === store.state.step) return;
     // Tarayıcının geri düğmesi bir önceki adıma döner.
     if (!fromHistory) history.pushState({ step }, '');
@@ -329,23 +330,25 @@ export function createUI({ store, view, app }) {
   let current = { key: '' };
   function renderPanel(live) {
     const { step, room } = store.state;
-    const key = [app.user, step, step === 2 && room.openings.map((o) => o.id)].join();
+    const key = [app.user, ...(app.adminOpen ? ['admin'] : [step, step === 2 && room.openings.map((o) => o.id)])].join();
     if (key === current.key) {
       if (!live || step !== 3) current.update();
       return;
     }
-    const body = [stepCity, stepRoom, stepOpenings, stepItems][step]();
-    const sameStep = current.step === step;
+    const tab = app.adminOpen ? 'admin' : step;
+    const body = app.adminOpen ? admin.panel() : [stepCity, stepRoom, stepOpenings, stepItems][step]();
+    const sameStep = current.step === tab;
     const scroll = sameStep ? panel.querySelector('.icerik')?.scrollTop ?? 0 : 0;
-    current = { key, step, update: body.update };
+    current = { key, step: tab, update: body.update };
     const content = h('div', { className: 'icerik' }, body.els);
     panel.replaceChildren(
       h('div', { className: 'marka' }, h('img', { src: logo, alt: 'ODDA' }),
         h('div', { className: 'kisi' }, h('b', {}, app.user), h('button', { type: 'button', className: 'metin', onclick: app.logout }, 'Çıkış'))),
       h('ol', { className: 'adimlar' }, STEPS.map((name, i) =>
-        h('li', {}, h('button', { type: 'button', 'aria-current': i === step ? 'step' : undefined, onclick: () => goto(i) }, name)))),
+        h('li', {}, h('button', { type: 'button', 'aria-current': i === tab ? 'step' : undefined, onclick: () => goto(i) }, name))),
+        app.isAdmin && h('li', {}, h('button', { type: 'button', 'aria-current': app.adminOpen ? 'step' : undefined, onclick: () => app.adminOpen || app.showAdmin(true) }, 'Admin'))),
       content,
-      step < 3 && h('div', { className: 'alt' },
+      !app.adminOpen && step < 3 && h('div', { className: 'alt' },
         step > 0 && h('button', { type: 'button', className: 'ikinci', onclick: () => goto(step - 1) }, 'Geri'),
         h('button', { type: 'button', className: 'ana', onclick: () => goto(step + 1) }, 'Devam')) || '',
     );
@@ -386,7 +389,7 @@ export function createUI({ store, view, app }) {
     const clear = h('button', { type: 'button', className: 'ikinci tehlike', onclick: () => store.change(() => (target().image = null)) }, 'Görseli kaldır');
     return {
       el: h('div', { className: 'grup' }, h('h3', {}, 'Görsel'), h('div', { className: 'isler' }, pick, clear), input,
-        h('p', { className: 'not' }, 'Görsel piksel resme çevrilir. Asıl dosya kaydedilmez, hiçbir yere gönderilmez.')),
+        h('p', { className: 'not' }, 'Görsel piksel resme çevrilir. Asıl dosya kaydedilmez, odayla birlikte yalnızca piksel hâli saklanır.')),
       update: () => {
         const has = Boolean(target()?.image);
         pick.textContent = has ? 'Değiştir' : 'Görsel seç';
@@ -514,6 +517,7 @@ export function createUI({ store, view, app }) {
     if (!app.user) return;
     undo.disabled = !store.canUndo;
     redo.disabled = !store.canRedo;
+    menu.hidden = store.locked;
     renderPanel(live);
     renderCard();
   }

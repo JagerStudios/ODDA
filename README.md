@@ -36,9 +36,11 @@
 
 ## Kayıt
 
-Odalar kullandığın tarayıcıda saklanır. Sayfayı yenilemek odayı silmez, tarayıcı verilerini temizlemek siler. Başka bir cihaza geçmek için menüden **Oda dosyasını indir**, orada **Oda dosyası yükle**.
+[Sitede](https://jagerstudios.github.io/ODDA/) odalar Supabase'de saklanır, aynı nickname ve PIN ile her cihazdan açılır. Nickname, oda ve seçilen şehir sunucuda durur, site yöneticisi bunları görebilir. Yüklediğin görselin yalnızca piksel hâli gider.
 
-PIN aynı tarayıcıyı kullananların odalarını ayırır, güçlü bir koruma değildir. Başka yerde kullandığın bir şifreyi yazma.
+PIN beş kez yanlış girilince hesap bir süre bekletilir. Dört hane yine de güçlü bir koruma değildir, başka yerde kullandığın bir PIN yazma.
+
+Aşağıdaki gibi kendin çalıştırırsan ve Supabase adresi vermezsen odalar yalnızca o tarayıcıda kalır.
 
 ## Kendi bilgisayarında çalıştır
 
@@ -73,10 +75,25 @@ npm run build   # dist/ klasörüne derler
 | `src/scene.js` | 3D görünüm, ışık, sürükleme |
 | `src/window-view.js` | Pencere manzarası, yağmur ve kar |
 | `src/sky.js` | Şehir, saat, güneş, hava |
-| `src/accounts.js` | Kullanıcı ve kayıt katmanı |
+| `src/accounts.js` | Tarayıcıda kalan kullanıcı kayıtları |
+| `src/cloud.js` | Supabase'deki kullanıcı kayıtları |
+| `src/admin.js` | Yönetici sekmesi |
+| `supabase/migrations` | Veritabanı şeması ve erişim kuralları |
 | `src/ui.js` | Adımlar ve eşya kartı |
 
 `main` dalına giren her değişiklik GitHub Actions ile GitHub Pages'e yayınlanır. İlk seferde depo ayarlarında **Settings > Pages > Source** seçeneği **GitHub Actions** olmalı.
+
+### Supabase
+
+1. `supabase/migrations` içindeki SQL dosyasını Supabase projesinin **SQL Editor** sayfasında çalıştır.
+2. Yönetici hesabını aynı sayfada kur. PIN dört rakam, parola en az 12 karakter olmalı. Yönetici nickname'i SQL dosyasının son satırındadır.
+
+   ```sql
+   select odda.setup_admin('nickname', 'PIN', 'parola');
+   ```
+3. Siteyi `VITE_SUPABASE_URL` ve `VITE_SUPABASE_KEY` (publishable anahtar) değişkenleriyle derle. `service_role` ya da `secret` anahtarını asla kullanma.
+
+Tarayıcı tablolara erişemez, yalnızca `odda_` ile başlayan işlevleri çağırır. Yönetici sekmesi PIN'den ayrı bir parolayla iki saatliğine açılır ve bu denetim veritabanında yapılır.
 
 ## Lisans
 

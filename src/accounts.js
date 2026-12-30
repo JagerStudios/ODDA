@@ -1,7 +1,5 @@
-// Kullanıcı kayıtları. Şu an her şey bu tarayıcının localStorage alanında durur.
-//
-// Arayüz bilerek async: başka cihazdan giriş istenirse aynı dört işlevi sunan
-// sunuculu bir sürüm yazıp main.js'te değiştirmek yeterli.
+// Bu tarayıcının localStorage alanında duran kullanıcı kayıtları. Supabase adresi
+// verilmeden derlenen site bunu, adresli site aynı işlevleri sunan cloud.js'i kullanır.
 //   exists(nick) -> bool
 //   open(nick, pin) -> { nick, room | null }   (PIN yanlışsa hata, nick yeniyse hesap açar)
 //   save(nick, room)
@@ -57,6 +55,11 @@ export function browserAccounts(local, session) {
       const nick = session.getItem(SESSION);
       const user = nick && read(nick);
       return user ? { nick, room: user.room } : null;
+    },
+    /** Buluta taşımak için: PIN tutuyorsa kayıtlı oda, yoksa null. */
+    async peek(nick, pin) {
+      const user = read(nick);
+      return user && user.pin === (await hash(nick, pin)) ? user.room : null;
     },
     async close() {
       session.removeItem(SESSION);

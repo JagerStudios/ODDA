@@ -26,6 +26,19 @@ jobs:
         with:
           path: dist
 
+  veritabani:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: psql postgresql://postgres:test@localhost/postgres -v ON_ERROR_STOP=1 -f test/sql/odda.sql
+
   yayinla:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: derle

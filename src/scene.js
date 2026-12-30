@@ -683,7 +683,7 @@ export function createView(canvas, overlay, store) {
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !e.isPrimary) return;
     down = { x: e.clientX, y: e.clientY };
-    if (store.state.step < 3) return;
+    if (store.state.step < 3 || store.locked) return;
     aim(e);
     const side = handles.pick(ray);
     if (side) {
@@ -703,7 +703,7 @@ export function createView(canvas, overlay, store) {
       drag.moved = true;
       aim(e);
       dragTo();
-    } else if (e.target === canvas && !e.buttons && e.pointerType === 'mouse' && store.state.step === 3) {
+    } else if (e.target === canvas && !e.buttons && e.pointerType === 'mouse' && store.state.step === 3 && !store.locked) {
       aim(e);
       const side = handles.pick(ray);
       if (handles.hover(side)) invalidate();
