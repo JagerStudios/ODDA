@@ -21,6 +21,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # Publishable anahtar tarayıcıya zaten gider, gizli değildir. Yetkiler veritabanındadır.
+          VITE_SUPABASE_URL: https://hlnurzazjctcwmgemhod.supabase.co
+          VITE_SUPABASE_KEY: sb_publishable_4epRHm_gmmPUD8zIYNv94A_9K3TKYRT
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
